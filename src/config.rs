@@ -13,6 +13,11 @@ pub enum WidgetKind {
     Sticker,
     Volume,
     Button,
+    Media,
+    Sysmon,
+    Calendar,
+    Status,
+    Visualizer,
 }
 
 /// How a kind-specific option is edited in the settings popover.
@@ -21,6 +26,8 @@ pub enum OptKind {
     Text { wide: bool },
     Number { min: f64, max: f64, step: f64 },
     Bool,
+    /// Any CSS color.
+    Color,
     /// (stored value, label shown)
     Choice(&'static [(&'static str, &'static str)]),
 }
@@ -56,6 +63,16 @@ const WEATHER_OPTS: &[OptSpec] = &[
     opt("interval_min", "Refresh (min)", "15", OptKind::Number { min: 1.0, max: 240.0, step: 1.0 }, ""),
 ];
 const LYRICS_OPTS: &[OptSpec] = &[
+    opt("lines", "Lines shown", "3", OptKind::Number { min: 1.0, max: 15.0, step: 1.0 },
+        "How many lines to show; the current one is in the middle"),
+    opt("highlight", "Highlight", "karaoke", OptKind::Choice(&[
+        ("karaoke", "Progressive (karaoke)"),
+        ("line", "Whole line"),
+        ("none", "None"),
+    ]), "How the line being sung is highlighted"),
+    opt("highlight_color", "Highlight color", "#8ab4f8", OptKind::Color, ""),
+    opt("inactive_opacity", "Other lines opacity", "0.45", OptKind::Number { min: 0.05, max: 1.0, step: 0.05 },
+        "Opacity of the lines before and after the current one"),
     opt("player", "Player", "", OptKind::Text { wide: false }, "playerctl player name; empty = any"),
     opt("offset", "Offset (s)", "0", OptKind::Number { min: -10.0, max: 10.0, step: 0.25 },
         "Shift lyrics timing; positive shows lines earlier"),
@@ -75,6 +92,56 @@ const VOLUME_OPTS: &[OptSpec] = &[
     opt("show_icon", "Show icon", "true", OptKind::Bool, ""),
     opt("show_percent", "Show percent", "false", OptKind::Bool, ""),
 ];
+const MEDIA_OPTS: &[OptSpec] = &[
+    opt("layout", "Layout", "full", OptKind::Choice(&[
+        ("full", "Full"),
+        ("compact", "Compact"),
+        ("simple", "Simple (no art)"),
+        ("cover", "Album cover"),
+    ]), "Full: art beside info · Compact: one row · Simple: text and controls · Album cover: art fills the widget"),
+    opt("show_art", "Album art", "true", OptKind::Bool, "Not used by the Simple and Album cover layouts"),
+    opt("show_album", "Album name", "false", OptKind::Bool, ""),
+    opt("show_progress", "Progress bar", "true", OptKind::Bool, "Drag it to seek"),
+    opt("show_times", "Times", "true", OptKind::Bool, "Elapsed time and song length"),
+    opt("show_controls", "Controls", "true", OptKind::Bool, "Previous, play/pause and next"),
+    opt("player", "Player", "", OptKind::Text { wide: false }, "playerctl player name; empty = any"),
+];
+const SYSMON_OPTS: &[OptSpec] = &[
+    opt("style", "Style", "bars", OptKind::Choice(&[("bars", "Bars"), ("rings", "Rings"), ("graph", "Graphs")]),
+        "Graphs show the last minute"),
+    opt("show_cpu", "CPU", "true", OptKind::Bool, ""),
+    opt("show_ram", "Memory", "true", OptKind::Bool, ""),
+    opt("show_temp", "CPU temperature", "true", OptKind::Bool, ""),
+    opt("show_gpu", "GPU (NVIDIA)", "false", OptKind::Bool,
+        "Uses nvidia-smi. On hybrid laptops this can keep the GPU awake and cost battery"),
+    opt("accent", "Color", "#8ab4f8", OptKind::Color, ""),
+    opt("interval", "Update every (s)", "2", OptKind::Number { min: 1.0, max: 30.0, step: 1.0 }, ""),
+];
+const CALENDAR_OPTS: &[OptSpec] = &[
+    opt("week_start", "Week starts on", "monday", OptKind::Choice(&[("monday", "Monday"), ("sunday", "Sunday")]), ""),
+    opt("highlight_color", "Today color", "#8ab4f8", OptKind::Color, ""),
+    opt("show_nav", "Month arrows", "true", OptKind::Bool, "Browse months; click the title to return to today"),
+    opt("show_other_months", "Days of other months", "true", OptKind::Bool, ""),
+    opt("show_week_numbers", "Week numbers", "false", OptKind::Bool, ""),
+];
+const STATUS_OPTS: &[OptSpec] = &[
+    opt("layout", "Layout", "row", OptKind::Choice(&[("row", "Row"), ("column", "Column")]), ""),
+    opt("show_battery", "Battery", "true", OptKind::Bool, ""),
+    opt("show_time_left", "Time left", "true", OptKind::Bool, "Time until empty, or until full while charging"),
+    opt("show_network", "Network", "true", OptKind::Bool, "Wi-Fi name and signal, or wired"),
+    opt("show_speed", "Speed", "true", OptKind::Bool, "Live download / upload speed"),
+    opt("show_icons", "Icons", "true", OptKind::Bool, ""),
+];
+const VISUALIZER_OPTS: &[OptSpec] = &[
+    opt("style", "Style", "bars", OptKind::Choice(&[("bars", "Bars"), ("mirror", "Mirrored bars"), ("wave", "Wave")]), ""),
+    opt("bars", "Bars", "32", OptKind::Number { min: 4.0, max: 128.0, step: 1.0 }, ""),
+    opt("color", "Color", "#8ab4f8", OptKind::Color, ""),
+    opt("gradient", "Gradient", "false", OptKind::Bool, "Fade to a second color at the top"),
+    opt("color2", "Gradient color", "#c58af9", OptKind::Color, ""),
+    opt("gap", "Gap (px)", "2", OptKind::Number { min: 0.0, max: 12.0, step: 1.0 }, ""),
+    opt("rounded", "Rounded bars", "true", OptKind::Bool, ""),
+    opt("framerate", "Frame rate", "60", OptKind::Number { min: 10.0, max: 144.0, step: 5.0 }, "Lower uses less CPU"),
+];
 const BUTTON_OPTS: &[OptSpec] = &[
     opt("label", "Label", "Run", OptKind::Text { wide: false }, ""),
     opt("icon", "Icon name", "", OptKind::Text { wide: false }, "Optional icon, e.g. utilities-terminal-symbolic"),
@@ -82,7 +149,12 @@ const BUTTON_OPTS: &[OptSpec] = &[
 ];
 
 impl WidgetKind {
-    pub const ALL: [WidgetKind; 6] = [
+    pub const ALL: [WidgetKind; 11] = [
+        WidgetKind::Media,
+        WidgetKind::Visualizer,
+        WidgetKind::Sysmon,
+        WidgetKind::Calendar,
+        WidgetKind::Status,
         WidgetKind::Clock,
         WidgetKind::Weather,
         WidgetKind::Lyrics,
@@ -99,6 +171,11 @@ impl WidgetKind {
             WidgetKind::Sticker => "Sticker",
             WidgetKind::Volume => "Volume",
             WidgetKind::Button => "Button",
+            WidgetKind::Media => "Media player",
+            WidgetKind::Sysmon => "System monitor",
+            WidgetKind::Calendar => "Calendar",
+            WidgetKind::Status => "Battery & network",
+            WidgetKind::Visualizer => "Audio visualizer",
         }
     }
 
@@ -107,10 +184,15 @@ impl WidgetKind {
         match self {
             WidgetKind::Clock => (6, 3),
             WidgetKind::Weather => (8, 2),
-            WidgetKind::Lyrics => (12, 3),
+            WidgetKind::Lyrics => (20, 6),
             WidgetKind::Sticker => (4, 4),
             WidgetKind::Volume => (8, 2),
             WidgetKind::Button => (4, 2),
+            WidgetKind::Media => (18, 6),
+            WidgetKind::Sysmon => (12, 6),
+            WidgetKind::Calendar => (12, 12),
+            WidgetKind::Status => (24, 2),
+            WidgetKind::Visualizer => (16, 5),
         }
     }
 
@@ -123,6 +205,11 @@ impl WidgetKind {
             WidgetKind::Sticker => STICKER_OPTS,
             WidgetKind::Volume => VOLUME_OPTS,
             WidgetKind::Button => BUTTON_OPTS,
+            WidgetKind::Media => MEDIA_OPTS,
+            WidgetKind::Sysmon => SYSMON_OPTS,
+            WidgetKind::Calendar => CALENDAR_OPTS,
+            WidgetKind::Status => STATUS_OPTS,
+            WidgetKind::Visualizer => VISUALIZER_OPTS,
         }
     }
 
@@ -143,7 +230,7 @@ impl WidgetKind {
 
     /// Whether the widget shows text (so text styling makes sense).
     pub fn has_text(self) -> bool {
-        self != WidgetKind::Sticker
+        !matches!(self, WidgetKind::Sticker | WidgetKind::Visualizer)
     }
 
     /// Whether text alignment applies.

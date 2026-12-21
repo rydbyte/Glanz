@@ -33,6 +33,8 @@ fn main() -> glib::ExitCode {
         }
     }
 
+    use_software_renderer();
+
     // Editor and overlay are separate processes; the overlay notices the
     // editor through the lock file, so neither needs to be a unique app.
     let app = gtk::Application::new(
@@ -49,6 +51,21 @@ fn main() -> glib::ExitCode {
     });
     // GTK must not see our flags.
     app.run_with_args::<&str>(&[])
+}
+
+/// Set when Glanz chose the renderer itself, so child processes don't inherit it.
+pub static FORCED_RENDERER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// GTK's GPU renderers (Vulkan, GL) take 200ms – 2s to start, far longer than
+/// the rest of startup (~100ms). Glanz's small, mostly static surfaces render
+/// just as well in software, so default to cairo unless the user picked a
+/// renderer with GSK_RENDERER.
+fn use_software_renderer() {
+    if std::env::var_os("GSK_RENDERER").is_none() {
+        // SAFETY: called first thing in main, before GTK or any other thread starts.
+        unsafe { std::env::set_var("GSK_RENDERER", "cairo") };
+        FORCED_RENDERER.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
 }
 
 fn load_css() {

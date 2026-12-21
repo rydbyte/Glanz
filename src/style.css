@@ -83,3 +83,51 @@ window.editor-window {
   padding: 3px;
   border-radius: 999px;
 }
+
+/* ---- media player ---- */
+.media-art {
+  border-radius: 10px;
+  background-color: rgba(255, 255, 255, 0.08);
+}
+.media-controls button {
+  min-width: 30px;
+  min-height: 30px;
+  padding: 2px;
+}
+.media-cover-bar {
+  padding: 22px 12px 8px;
+  background-image: linear-gradient(to bottom, transparent, rgba(0, 0, 0, 0.78));
+}
+.media-progress {
+  padding: 0;
+  margin: 0;
+}
+
+/* ---- system monitor ---- */
+.sysmon .sys-name {
+  opacity: 0.7;
+}
+.sysmon .sys-value {
+  font-feature-settings: "tnum";
+}
+
+/* ---- calendar ---- */
+.calendar .cal-dayname,
+.calendar .cal-week {
+  opacity: 0.55;
+}
+.calendar .cal-weekend {
+  opacity: 0.75;
+}
+.calendar .cal-other {
+  opacity: 0.3;
+}
+.calendar button {
+  min-height: 0;
+  padding: 2px 6px;
+}
+
+/* ---- battery & network ---- */
+.status label {
+  font-feature-settings: "tnum";
+}

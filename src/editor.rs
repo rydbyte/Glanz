@@ -9,7 +9,7 @@ use crate::widget_loader::build_widget;
 use gtk::prelude::*;
 use gtk::{gdk, glib};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -41,7 +41,15 @@ struct Editor {
     sel_label: gtk::Label,
     /// The single settings button; its popover holds `settings`.
     settings_btn: gtk::MenuButton,
+    /// Bar button that deletes the selected widget.
+    delete_btn: gtk::Button,
     settings: gtk::Box,
+    /// The popover content no longer matches the selection; rebuilt when shown.
+    settings_stale: Cell<bool>,
+    /// A CSS regeneration is already queued for this frame.
+    css_pending: Cell<bool>,
+    /// Installed font families, listed once (it is slow with many fonts).
+    fonts: OnceCell<Rc<Vec<String>>>,
     status: gtk::Label,
 }
 
@@ -73,6 +81,10 @@ pub fn run(app: &gtk::Application) {
         frames: RefCell::default(),
         sel_label: gtk::Label::new(None),
         settings_btn: gtk::MenuButton::new(),
+        delete_btn: gtk::Button::from_icon_name("user-trash-symbolic"),
+        settings_stale: Cell::new(true),
+        css_pending: Cell::new(false),
+        fonts: OnceCell::new(),
         settings: gtk::Box::new(gtk::Orientation::Vertical, 8),
         status: gtk::Label::new(None),
     });
@@ -394,8 +406,24 @@ impl Editor {
         if rebuild {
             self.rebuild_frame(id);
         }
-        appearance::apply(&self.layout.borrow());
+        self.queue_css();
         self.mark_dirty();
+    }
+
+    /// Regenerate the widget CSS once, before the next redraw, however many
+    /// changes (e.g. slider ticks) arrive in between. Reloading a provider
+    /// restyles everything, so doing it per change is what made editing laggy.
+    fn queue_css(self: &Rc<Self>) {
+        if self.css_pending.replace(true) {
+            return;
+        }
+        let ed = self.clone();
+        // HIGH_IDLE (100) runs before GTK's redraw (120), so no frame is missed.
+        glib::idle_add_local_full(glib::Priority::HIGH_IDLE, move || {
+            ed.css_pending.set(false);
+            appearance::apply(&ed.layout.borrow());
+            glib::ControlFlow::Break
+        });
     }
 
     /// Change a style field; restyling needs no rebuild, only new CSS.
@@ -403,8 +431,34 @@ impl Editor {
         self.update(id, false, |c| f(&mut c.style));
     }
 
-    /// Rebuild the settings popover (and the bar's label) for the current selection.
+    /// Update the bar for the current selection. The popover content is only
+    /// rebuilt when it's open; otherwise it's marked stale and built on show,
+    /// so clicking around widgets stays cheap.
     fn refresh_settings(self: &Rc<Self>) {
+        let kind = self.selected.get().and_then(|id| {
+            self.layout.borrow().widgets.iter().find(|w| w.id == id).map(|w| w.kind)
+        });
+        match kind {
+            Some(kind) => {
+                self.sel_label.set_text(kind.name());
+                self.sel_label.remove_css_class("dim");
+            }
+            None => {
+                self.sel_label.set_text("Click a widget · drag to move · corner to resize");
+                self.sel_label.add_css_class("dim");
+            }
+        }
+        self.delete_btn.set_sensitive(kind.is_some());
+        if self.settings_btn.is_active() {
+            self.build_settings();
+        } else {
+            self.settings_stale.set(true);
+        }
+    }
+
+    /// Fill the settings popover for the current selection.
+    fn build_settings(self: &Rc<Self>) {
+        self.settings_stale.set(false);
         while let Some(c) = self.settings.first_child() {
             self.settings.remove(&c);
         }
@@ -413,15 +467,8 @@ impl Editor {
             .get()
             .and_then(|id| self.layout.borrow().widgets.iter().find(|w| w.id == id).cloned());
         match &cfg {
-            Some(cfg) => {
-                self.sel_label.set_text(cfg.kind.name());
-                self.sel_label.remove_css_class("dim");
-                self.build_widget_settings(cfg);
-            }
+            Some(cfg) => self.build_widget_settings(cfg),
             None => {
-                self.sel_label
-                    .set_text("Click a widget · drag to move · corner to resize");
-                self.sel_label.add_css_class("dim");
                 let hint = gtk::Label::new(Some("Select a widget to change how it looks and behaves."));
                 hint.add_css_class("dim");
                 hint.set_xalign(0.0);
@@ -437,7 +484,7 @@ impl Editor {
         let st = &cfg.style;
         let page = &self.settings;
 
-        // Header: name, reset, delete.
+        // Header: name, reset. (Delete lives in the bar.)
         let header = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         let title = gtk::Label::new(Some(&format!("{} settings", cfg.kind.name())));
         title.add_css_class("title-4");
@@ -459,17 +506,6 @@ impl Editor {
             });
         }
         header.append(&reset);
-        let del = gtk::Button::from_icon_name("user-trash-symbolic");
-        del.set_tooltip_text(Some("Delete widget (Del)"));
-        del.add_css_class("destructive-action");
-        {
-            let ed = self.clone();
-            del.connect_clicked(move |_| {
-                let ed = ed.clone();
-                glib::idle_add_local_once(move || ed.delete(id));
-            });
-        }
-        header.append(&del);
         page.append(&header);
 
         // Kind-specific options.
@@ -556,8 +592,7 @@ impl Editor {
         if cfg.kind.has_text() {
             let sec = Section::new(page, "Text");
 
-            let mut names = vec!["Default".to_string()];
-            names.extend(self.font_families());
+            let names = self.font_families();
             let refs: Vec<&str> = names.iter().map(String::as_str).collect();
             let font = gtk::DropDown::from_strings(&refs);
             font.set_expression(Some(gtk::PropertyExpression::new(
@@ -700,6 +735,7 @@ impl Editor {
                 s.connect_active_notify(move |s| set(s.is_active().to_string()));
                 s.upcast()
             }
+            OptKind::Color => color_picker(&value, set).upcast(),
             OptKind::Choice(items) => {
                 let labels: Vec<&str> = items.iter().map(|(_, l)| *l).collect();
                 let d = gtk::DropDown::from_strings(&labels);
@@ -726,17 +762,23 @@ impl Editor {
         sec.row("Grid size", &grid);
     }
 
-    fn font_families(&self) -> Vec<String> {
-        let mut names: Vec<String> = self
-            .fixed
-            .pango_context()
-            .list_families()
-            .iter()
-            .map(|f| f.name().to_string())
-            .collect();
-        names.sort_by_key(|n| n.to_lowercase());
-        names.dedup();
-        names
+    /// "Default" followed by every installed family, computed once.
+    fn font_families(&self) -> Rc<Vec<String>> {
+        self.fonts
+            .get_or_init(|| {
+                let mut names: Vec<String> = self
+                    .fixed
+                    .pango_context()
+                    .list_families()
+                    .iter()
+                    .map(|f| f.name().to_string())
+                    .collect();
+                names.sort_by_cached_key(|n| n.to_lowercase());
+                names.dedup();
+                names.insert(0, "Default".to_string());
+                Rc::new(names)
+            })
+            .clone()
     }
 }
 
@@ -927,7 +969,29 @@ fn build_bar(ed: &Rc<Editor>) -> gtk::Box {
     ed.settings_btn.set_icon_name("emblem-system-symbolic");
     ed.settings_btn.set_tooltip_text(Some("Settings"));
     ed.settings_btn.set_popover(Some(&popover));
+    {
+        // Build the content right before it shows, if the selection changed.
+        let ed = ed.clone();
+        popover.connect_show(move |_| {
+            if ed.settings_stale.get() {
+                ed.build_settings();
+            }
+        });
+    }
     bar.append(&ed.settings_btn);
+
+    ed.delete_btn.set_tooltip_text(Some("Delete selected widget (Del)"));
+    ed.delete_btn.add_css_class("destructive-action");
+    ed.delete_btn.set_sensitive(false);
+    {
+        let ed = ed.clone();
+        ed.delete_btn.clone().connect_clicked(move |_| {
+            if let Some(id) = ed.selected.get() {
+                ed.delete(id);
+            }
+        });
+    }
+    bar.append(&ed.delete_btn);
     bar.append(&gtk::Separator::new(gtk::Orientation::Vertical));
 
     // Flip the bar between top and bottom so it never hides widgets.
@@ -938,6 +1002,10 @@ fn build_bar(ed: &Rc<Editor>) -> gtk::Box {
         flip.connect_clicked(move |_| {
             let to_top = bar.valign() != gtk::Align::Start;
             bar.set_valign(if to_top { gtk::Align::Start } else { gtk::Align::End });
+            // GtkOverlay places overlay children in its own size_allocate, which
+            // a valign change alone doesn't re-run; queue_resize propagates up
+            // to the overlay so the bar moves now, not on the next relayout.
+            bar.queue_resize();
             popover.set_position(if to_top { gtk::PositionType::Bottom } else { gtk::PositionType::Top });
         });
     }

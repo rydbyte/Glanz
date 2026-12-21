@@ -19,11 +19,20 @@ pub fn build_widget(cfg: &WidgetConfig) -> gtk::Box {
         WidgetKind::Sticker => widgets::sticker::build(cfg),
         WidgetKind::Volume => widgets::volume::build(cfg),
         WidgetKind::Button => widgets::button::build(cfg),
+        WidgetKind::Media => widgets::media::build(cfg),
+        WidgetKind::Sysmon => widgets::sysmon::build(cfg),
+        WidgetKind::Calendar => widgets::calendar::build(cfg),
+        WidgetKind::Status => widgets::status::build(cfg),
+        WidgetKind::Visualizer => widgets::visualizer::build(cfg),
     };
     content.set_hexpand(true);
     content.set_vexpand(true);
     content.set_valign(gtk::Align::Center);
-    if cfg.kind == WidgetKind::Sticker {
+    if matches!(
+        cfg.kind,
+        WidgetKind::Sticker | WidgetKind::Media | WidgetKind::Calendar | WidgetKind::Visualizer
+    ) || (cfg.kind == WidgetKind::Sysmon && cfg.option("style") != "bars")
+    {
         content.set_valign(gtk::Align::Fill);
     }
 

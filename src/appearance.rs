@@ -65,7 +65,8 @@ fn widget_css(cfg: &WidgetConfig) -> String {
         css,
         ".wid-{id} {{ {background} {border} border-radius: {radius}px; padding: {pad}px; \
          opacity: {opacity:.2}; color: {text}; {family} font-style: {style}; }}",
-        pad = s.padding.max(0),
+        // The album-cover layout runs the art edge to edge.
+        pad = if cfg.kind == WidgetKind::Media && cfg.option("layout") == "cover" { 0 } else { s.padding.max(0) },
         opacity = s.opacity.clamp(0.05, 1.0),
         style = if s.italic { "italic" } else { "normal" },
     );
@@ -86,6 +87,32 @@ fn widget_css(cfg: &WidgetConfig) -> String {
             css,
             ".wid-{id} .clock-date {{ font-size: {:.1}px; font-weight: 400; }}",
             (cfg.font_size() * 0.38).max(9.0),
+        );
+    }
+    if cfg.kind == WidgetKind::Media {
+        let _ = writeln!(
+            css,
+            ".wid-{id} .media-time {{ font-size: {:.1}px; font-feature-settings: \"tnum\"; }}\n\
+             .wid-{id} .media-title {{ font-weight: 700; }}\n\
+             .wid-{id} .media-art {{ border-radius: {}px; }}",
+            (cfg.font_size() * 0.8).max(8.0),
+            (radius - 4).clamp(0, 12),
+        );
+    }
+    if cfg.kind == WidgetKind::Calendar {
+        let hl = parse_color(&cfg.option("highlight_color"), "#8ab4f8");
+        // Dark text on light highlights, light text on dark ones.
+        let luma = 0.2126 * hl.red() + 0.7152 * hl.green() + 0.0722 * hl.blue();
+        let on_hl = if luma > 0.55 { "#111318" } else { "#ffffff" };
+        let size = cfg.font_size();
+        let _ = writeln!(
+            css,
+            ".wid-{id} .cal-header {{ font-weight: 700; }}\n\
+             .wid-{id} .cal-dayname, .wid-{id} .cal-week {{ font-size: {small:.1}px; font-weight: 600; }}\n\
+             .wid-{id} .cal-cell {{ min-width: {cell:.0}px; min-height: {cell:.0}px; }}\n\
+             .wid-{id} .cal-today {{ background-color: {hl}; color: {on_hl}; font-weight: 700; border-radius: 999px; text-shadow: none; }}",
+            small = (size * 0.75).max(8.0),
+            cell = size * 1.9,
         );
     }
     if cfg.kind == WidgetKind::Button {

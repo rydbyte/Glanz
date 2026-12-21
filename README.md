@@ -13,6 +13,11 @@ compositors that support `wlr-layer-shell`.
 
 | Widget  | What it shows | Options |
 |---------|---------------|---------|
+| **Media player** | Album art, title, artist, seekable progress bar, previous / play-pause / next (any MPRIS player) | layout (full / compact / simple / album cover), show or hide art, album name, progress bar, times, controls; player |
+| **Audio visualizer** | Bars that move with whatever is playing (via [cava](https://github.com/karlstav/cava)) | style (bars / mirrored / wave), bar count, color, gradient, gap, rounded bars, frame rate |
+| **System monitor** | CPU, memory, CPU temperature, NVIDIA GPU | style (bars / rings / graphs of the last minute), which metrics, color, update interval |
+| **Calendar** | Month grid with today highlighted | week start, today color, month arrows, days of other months, week numbers |
+| **Battery & network** | Charge and time left, Wi-Fi name and signal (or wired), live download/upload speed | row or column layout, show or hide each part, icons |
 | **Clock**   | Current time, optionally the date | time format, show date, date format |
 | **Weather** | Conditions from [wttr.in](https://wttr.in) | location (blank = auto), units, detail level, refresh interval |
 | **Lyrics**  | Synced lyrics for the playing track, from [lrclib.net](https://lrclib.net) | player, timing offset, show track name when no lyrics are found |
@@ -47,9 +52,12 @@ Runtime tools, needed only by the widgets that use them:
 
 | Tool | Used by |
 |------|---------|
-| `curl` | Weather, Lyrics |
-| `playerctl` | Lyrics |
+| `curl` | Weather, Lyrics, Media player (album art) |
+| `playerctl` | Lyrics, Media player |
 | `wpctl` (WirePlumber / PipeWire) | Volume |
+| `cava` | Audio visualizer |
+| `iw` | Battery & network (Wi-Fi name) |
+| `nvidia-smi` | System monitor (GPU, optional) |
 
 ## Install
 
@@ -85,6 +93,14 @@ On Sway:
 exec glanz
 bindsym $mod+w exec glanz --edit
 ```
+
+### Rendering
+
+Glanz uses GTK's software (cairo) renderer by default. Starting the GPU
+renderers (Vulkan / GL) takes 0.2–2 seconds, which is longer than everything
+else at startup, and these small surfaces don't gain anything from them. To use
+a GPU renderer anyway, set it yourself, e.g. `GSK_RENDERER=vulkan glanz`.
+Programs that Glanz launches (button commands etc.) never inherit the default.
 
 ### Editor
 
