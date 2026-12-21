@@ -1,0 +1,85 @@
+/* Built-in look. Override anything in ~/.config/glanz/style.css */
+
+window.overlay-window,
+window.editor-window {
+  background: transparent;
+}
+
+.widget {
+  color: #f2f2f7;
+  padding: 8px 12px;
+  border-radius: 14px;
+}
+.widget.has-bg {
+  background: rgba(18, 18, 26, 0.55);
+}
+
+.clock {
+  font-size: 40px;
+  font-weight: 700;
+  font-feature-settings: "tnum";
+}
+.weather,
+.lyrics {
+  font-size: 17px;
+}
+.dim {
+  opacity: 0.6;
+}
+
+/* ---- editor ---- */
+.frame-border {
+  border: 1px dashed rgba(255, 255, 255, 0.45);
+  border-radius: 14px;
+}
+.edit-frame.selected .frame-border {
+  border: 2px solid #8ab4f8;
+}
+.resize-handle {
+  min-width: 12px;
+  min-height: 12px;
+  margin: 3px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.35);
+}
+.edit-frame.selected .resize-handle {
+  background: #8ab4f8;
+}
+.edit-bar {
+  background: rgba(24, 24, 32, 0.94);
+  color: #f2f2f7;
+  border-radius: 22px;
+  padding: 8px 14px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+}
+.edit-bar button,
+.edit-bar dropdown > button,
+.edit-bar menubutton > button {
+  border-radius: 12px;
+}
+
+/* ---- settings popover ---- */
+.settings-popover > contents {
+  border-radius: 18px;
+  padding: 0;
+}
+.settings-popover .section-title {
+  margin-top: 10px;
+  font-weight: 700;
+  font-size: 0.85em;
+  opacity: 0.65;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+.settings-popover button,
+.settings-popover entry,
+.settings-popover spinbutton,
+.settings-popover dropdown > button {
+  border-radius: 10px;
+}
+.settings-popover button.swatch {
+  min-width: 0;
+  min-height: 0;
+  padding: 3px;
+  border-radius: 999px;
+}
